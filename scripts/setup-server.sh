@@ -47,11 +47,96 @@ info "Server public IP: $SERVER_IP"
 info "Updating system packages..."
 apt-get update -qq && apt-get upgrade -y -qq
 
-info "Enabling BBR congestion control..."
-if ! grep -q "net.core.default_qdisc=fq" /etc/sysctl.conf; then
-  echo "net.core.default_qdisc=fq"         >> /etc/sysctl.conf
-  echo "net.ipv4.tcp_congestion_control=bbr" >> /etc/sysctl.conf
-  sysctl -p -q
+info "Applying network tuning..."
+# Written to sysctl.d rather than appended to sysctl.conf so re-running this
+# script is idempotent and the settings are easy to inspect or remove.
+#
+# Note what is deliberately absent: enlarged tcp_rmem/tcp_wmem. An Oracle
+# Always Free instance is capped around 50 Mbit/s, where even a 200ms path
+# needs only ~1.2 MB in flight and the 4 MB default is already ample. Bigger
+# buffers would cost RAM on a 1 GB box and buy nothing.
+cat > /etc/sysctl.d/99-ghost-node.conf <<'SYSCTL'
+# Ghost Node VPN tuning — installed by setup-server.sh
+
+# BBR paired with fq. Pinned here so a kernel upgrade cannot quietly revert it.
+net.core.default_qdisc = fq
+net.ipv4.tcp_congestion_control = bbr
+
+# Do not reset the congestion window after an idle gap. VPN browsing traffic is
+# bursty; without this every pause re-ramps from scratch, which is the most
+# noticeable latency penalty on a long-RTT path.
+net.ipv4.tcp_slow_start_after_idle = 0
+
+# Oracle sets a 9000-byte MTU on the VNIC. If any hop toward the client drops
+# oversized packets without returning ICMP "fragmentation needed" — common on
+# censored paths — large transfers stall forever. Probing detects that and
+# lowers the MSS instead of hanging.
+net.ipv4.tcp_mtu_probing = 1
+
+# Cap the un-sent queue per socket so a bulk upload cannot build a deep local
+# queue ahead of latency-sensitive traffic.
+net.ipv4.tcp_notsent_lowat = 131072
+
+# Prefer RAM over swap; swap here is an OOM backstop, not working memory.
+vm.swappiness = 10
+SYSCTL
+sysctl -p /etc/sysctl.d/99-ghost-node.conf >/dev/null 2>&1 || \
+  warn "some sysctl keys were not accepted by this kernel"
+success "Network tuning applied (BBR + fq, no slow-start-after-idle, MTU probing)"
+
+info "Capping systemd journal size..."
+# Journals grow to 10% of the disk by default — on a long-lived node that
+# reaches a gigabyte and journald becomes the largest resident process.
+mkdir -p /etc/systemd/journald.conf.d
+cat > /etc/systemd/journald.conf.d/99-ghost-node.conf <<'JOURNALD'
+[Journal]
+SystemMaxUse=100M
+SystemMaxFileSize=20M
+RuntimeMaxUse=32M
+MaxRetentionSec=2week
+JOURNALD
+systemctl restart systemd-journald 2>/dev/null || true
+success "Journal capped at 100M"
+
+info "Freeing memory from unused services..."
+# Left running on purpose:
+#   iscsid, multipathd  - Oracle attaches the boot volume over iSCSI
+#   oracle-cloud-agent  - reports the CPU metrics Oracle uses to decide whether
+#                         an Always Free instance is idle; idle ones can be
+#                         reclaimed, so this one stays
+MASKED=""
+for svc in fwupd.service packagekit.service udisks2.service ModemManager.service; do
+  if systemctl cat "$svc" >/dev/null 2>&1; then
+    systemctl disable --now "$svc" >/dev/null 2>&1 || true
+    if systemctl mask "$svc" >/dev/null 2>&1; then
+      MASKED="$MASKED ${svc%.service}"
+    fi
+  fi
+done
+for svc in rpcbind.service rpcbind.socket rpcbind.target; do
+  if systemctl cat "$svc" >/dev/null 2>&1; then
+    systemctl disable --now "$svc" >/dev/null 2>&1 || true
+  fi
+done
+success "Disabled:${MASKED:- (none present)} rpcbind"
+
+info "Ensuring swap exists..."
+# 1 GB of RAM with no swap means any spike is an OOM kill.
+if [[ $(swapon --show --noheadings 2>/dev/null | wc -l) -eq 0 ]]; then
+  if fallocate -l 1G /swapfile 2>/dev/null || dd if=/dev/zero of=/swapfile bs=1M count=1024 status=none; then
+    chmod 600 /swapfile
+    if mkswap /swapfile >/dev/null 2>&1 && swapon /swapfile 2>/dev/null; then
+      grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+      success "Created 1G swapfile"
+    else
+      rm -f /swapfile
+      warn "Could not enable swap — continuing without it"
+    fi
+  else
+    warn "Could not create swapfile — continuing without swap"
+  fi
+else
+  success "Swap already present"
 fi
 
 info "Configuring UFW firewall..."
@@ -183,6 +268,25 @@ cat > "$XRAY_CONFIG_DIR/config.json" <<EOF
 EOF
 mkdir -p /var/log/xray
 success "Xray config written to $XRAY_CONFIG_DIR/config.json"
+
+# Rotate the access log. Without this it grows without bound — the traffic
+# report reads rotated and gzipped files, so no history is lost.
+# copytruncate because Xray holds the file open and has no reopen signal:
+# renaming the file would leave it writing to a deleted inode.
+cat > /etc/logrotate.d/xray <<'LOGROTATE'
+/var/log/xray/*.log {
+    daily
+    rotate 7
+    maxsize 20M
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+    create 0640 root root
+}
+LOGROTATE
+success "Log rotation configured (daily, 7 days, 20M cap)"
 
 # ── 5. Create Xray systemd service ────────────────────────────────────────
 cat > /etc/systemd/system/xray.service <<EOF

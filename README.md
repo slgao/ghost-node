@@ -62,9 +62,35 @@ What it does:
 - Generates UUID, X25519 key pair, short ID
 - Sets up systemd service (auto-starts on reboot)
 - Opens firewall ports
+- **Tunes the network stack** — BBR + fq pinned, no slow-start-after-idle, MTU
+  probing (see below)
+- **Caps the journal at 100M**, rotates the Xray logs daily, masks services a
+  VPN node never needs, and creates a 1G swapfile if none exists
 - Saves credentials to `/root/vpn-server-credentials.env`
 - Prints a `vless://` URI to import into any client app
 - If `CONTROL_PLANE` + `ADMIN_TOKEN` are set: registers the node and transport profile with the control plane automatically — the server appears in the portal immediately
+
+#### Why these tuning choices
+
+On an Oracle Always Free instance, throughput is capped around **50 Mbit/s** —
+four parallel streams measure *slower* than one, so it is an instance limit, not
+a TCP window limit. No amount of buffer tuning raises it, which is why
+`tcp_rmem`/`tcp_wmem` are deliberately left alone: at that cap even a 200 ms
+path needs only ~1.2 MB in flight against a 4 MB default, so larger buffers
+would cost RAM on a 1 GB box and buy nothing.
+
+What is left to win is responsiveness and robustness:
+
+| Setting | Why |
+|---------|-----|
+| `tcp_slow_start_after_idle=0` | VPN browsing is bursty; otherwise the congestion window resets on every pause and re-ramps over a long RTT |
+| `tcp_mtu_probing=1` | Oracle sets a 9000-byte MTU. If a hop drops oversized packets without returning ICMP — common on censored paths — transfers stall forever |
+| `tcp_notsent_lowat=131072` | Stops a bulk upload queueing ahead of latency-sensitive traffic |
+
+Two services are deliberately left running: `iscsid`/`multipathd` (Oracle
+attaches the boot volume over iSCSI) and `oracle-cloud-agent` — it reports the
+CPU metrics Oracle uses to decide whether an Always Free instance is idle, and
+idle instances can be reclaimed.
 
 ---
 
