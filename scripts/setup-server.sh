@@ -16,7 +16,11 @@ set -euo pipefail
 # ── Config (override via env) ──────────────────────────────────────────────
 CONTROL_PLANE="${CONTROL_PLANE:-http://localhost:8080}"
 ADMIN_TOKEN="${ADMIN_TOKEN:-}"
-XRAY_VERSION="${XRAY_VERSION:-26.3.27}"
+# v26.10.21 is an upstream emergency security release: it drops three root CAs
+# whose intermediates had crackable private keys, and is built with Go 1.27.3 so
+# the bad certs are filtered even when the OS CA store lags. Note that v26.10.10
+# and v26.10.17 were withdrawn upstream — pin, do not track "latest".
+XRAY_VERSION="${XRAY_VERSION:-26.10.21}"
 AGENT_VERSION="${AGENT_VERSION:-latest}"
 VLESS_PORT="${VLESS_PORT:-443}"
 CAMOUFLAGE_DOMAIN="${CAMOUFLAGE_DOMAIN:-www.apple.com}"  # impersonated domain for REALITY (apple.com is more permissive than microsoft.com with xray's uTLS chrome fingerprint)
@@ -105,7 +109,8 @@ info "Freeing memory from unused services..."
 #                         an Always Free instance is idle; idle ones can be
 #                         reclaimed, so this one stays
 MASKED=""
-for svc in fwupd.service packagekit.service udisks2.service ModemManager.service; do
+for svc in fwupd.service fwupd-refresh.service fwupd-refresh.timer \
+           packagekit.service udisks2.service ModemManager.service; do
   if systemctl cat "$svc" >/dev/null 2>&1; then
     systemctl disable --now "$svc" >/dev/null 2>&1 || true
     if systemctl mask "$svc" >/dev/null 2>&1; then
