@@ -117,17 +117,41 @@ ssh ghost-node   # or: ssh user@YOUR_SERVER_IP
 
 ### `vpn.sh` — Connect to the VPN (Linux & macOS)
 
-Fetches credentials from the server, starts an Xray client in Docker, and configures the system proxy. Works on Linux (gsettings) and macOS (networksetup).
+Fetches credentials from every node, starts an Xray client that **load-balances
+across them**, and configures the system proxy. Works on Linux (gsettings) and
+macOS (networksetup).
 
-Requires: Docker running, SSH access to the server configured in `~/.ssh/config`.
+Requires: SSH access to the nodes configured in `~/.ssh/config`.
 
 ```bash
 bash scripts/vpn.sh start    # connect — sets system proxy automatically
 bash scripts/vpn.sh stop     # disconnect
-bash scripts/vpn.sh status   # show exit IP and tunnel state
+bash scripts/vpn.sh status   # show exit IPs and tunnel state
+
+VPN_SSH_HOSTS="ghost-node-jp1 ghost-node-jp2" bash scripts/vpn.sh start  # the default
+VPN_SSH_HOST=ghost-node-jp2 bash scripts/vpn.sh start                    # pin to one node
 ```
 
-Verify it's working: open `https://ip.sb` in your browser — it should show your server's IP.
+**Load balancing.** Each new connection goes to one of the healthy nodes
+(Xray `leastLoad` balancer), so a browser's parallel connections spread across
+both. Every Always Free node is capped at ~50 Mbit/s; measured from Shanghai,
+one node gives ~40 Mbit/s and both together ~73 Mbit/s. A single download
+still rides one node. Xray probes each node every 30 s and stops using one that
+fails, so a blocked or down node costs at most a few failed connections. An
+unreachable node at start-up is skipped rather than fatal. `roundRobin` is
+deliberately not used: it keeps sending to a dead node.
+
+A site may see two different IPs within one visit. If one objects (logins that
+pin a session to an IP, captchas), pin to a single node.
+
+**Routing and DNS.** Chinese sites and the LAN go direct, never through the
+tunnel. That keeps tunnel volume down, and the nodes refuse to relay traffic
+back into China anyway. Foreign names resolve over DNS-over-HTTPS through the
+tunnel, so the local ISP's resolver never sees or poisons them. The proxy
+listens on `127.0.0.1` only. The geo data files come from the node alongside
+the Xray binary.
+
+Verify it's working: open `https://ip.sb` in your browser — it should show one of your nodes' IPs.
 
 > **Note:** On Linux, Firefox is automatically routed through the VPN when connected (uses system proxy). On macOS, all system traffic routes through the tunnel.
 
@@ -206,6 +230,23 @@ bash scripts/test-tunnel.sh
 Starts an Xray server + client in Docker, routes traffic through the tunnel, and confirms the exit IP differs from the direct connection.
 
 ---
+
+### `gen-v2rayng-profile.sh` — Android profile, load-balanced across nodes
+
+Builds one v2rayNG custom config containing every node, with the same
+balancing, health checks, China-direct routing and DoH as `vpn.sh`. Unlike the
+subscription formats, it needs no control plane.
+
+```bash
+bash scripts/gen-v2rayng-profile.sh                  # → ~/.vpn/v2rayng-ghost-node.json (mode 600)
+bash scripts/gen-v2rayng-profile.sh --out ./ghost.json
+```
+
+On the phone: **+ → Import custom config from locally**, pick the file, select
+it and connect. v2rayNG's own routing settings do not apply to a custom config.
+The routing is inside the file. The file holds every node's keys, so move it
+by USB or local transfer, not through a chat app, and import it before entering
+China. Re-run after an IP rotation.
 
 ### `gen-client-config.sh` — Generate client import configs
 
@@ -571,11 +612,12 @@ See `docs/china-setup-guide.md` for full GFW bypass instructions and `docs/serve
 │   ├── deploy-control-plane.sh # Deploy control plane on Ubuntu VPS with TLS
 │   ├── setup-server.sh         # Deploy Xray on a VPN node VPS
 │   ├── manage-server.sh        # Server status, restart, credentials, firewall
-│   ├── vpn.sh                  # Connect to VPN via Docker + system proxy (Linux & macOS)
+│   ├── vpn.sh                  # Connect to VPN, load-balanced across nodes (Linux & macOS)
 │   ├── add-node.sh             # Register a new server node in the database
 │   ├── view-vpn-report.sh      # Pull traffic report from server, open in browser
 │   ├── analyze-vpn-traffic.sh  # Run on server: parse logs, generate HTML report
 │   ├── gen-client-config.sh    # Download subscription configs from control plane
+│   ├── gen-v2rayng-profile.sh  # Load-balanced v2rayNG profile straight from the nodes
 │   ├── test-tunnel.sh          # Local tunnel verification (no VPS needed)
 │   └── verify.sh               # API end-to-end test suite
 ├── docs/

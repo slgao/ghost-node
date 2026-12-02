@@ -151,10 +151,11 @@ ufw default deny incoming
 ufw default allow outgoing
 ufw allow ssh
 ufw allow "$VLESS_PORT"/tcp   # VLESS+REALITY
-ufw allow 8443/tcp            # VLESS+WS+TLS (CDN mode)
-ufw allow 443/udp             # Hysteria2
+# Open nothing else: every extra open port is one more thing a scan can
+# fingerprint. Add 8443/tcp (WS+TLS) or 443/udp (Hysteria2) only when one of
+# those inbounds is actually configured.
 ufw --force enable
-success "Firewall configured (ports: 22, $VLESS_PORT/tcp, 8443/tcp, 443/udp)"
+success "Firewall configured (ports: 22, $VLESS_PORT/tcp)"
 
 # Oracle Cloud Ubuntu images ship with a hard REJECT rule in iptables that sits
 # above UFW's chains and blocks all new inbound connections except port 22.
@@ -202,6 +203,11 @@ success "Short ID:            $REALITY_SHORT_ID"
 XRAY_CONFIG_DIR="/etc/xray"
 mkdir -p "$XRAY_CONFIG_DIR"
 
+# Routing blocks traffic back into China: clients route Chinese sites
+# directly, so a China-bound connection arriving here means a misconfigured
+# client. A foreign VPS that relays users back into China is also a known
+# detection signal. BitTorrent is blocked because copyright complaints are the
+# usual way a cloud provider ends up suspending the account.
 info "Writing Xray REALITY config..."
 cat > "$XRAY_CONFIG_DIR/config.json" <<EOF
 {
@@ -255,9 +261,10 @@ cat > "$XRAY_CONFIG_DIR/config.json" <<EOF
   "routing": {
     "domainStrategy": "IPIfNonMatch",
     "rules": [
-      { "type": "field", "ip": ["geoip:private"],     "outboundTag": "block"  },
-      { "type": "field", "ip": ["geoip:cn"],           "outboundTag": "direct" },
-      { "type": "field", "domain": ["geosite:cn"],     "outboundTag": "direct" }
+      { "type": "field", "ip": ["geoip:private"],     "outboundTag": "block" },
+      { "type": "field", "protocol": ["bittorrent"],   "outboundTag": "block" },
+      { "type": "field", "domain": ["geosite:cn"],     "outboundTag": "block" },
+      { "type": "field", "ip": ["geoip:cn"],           "outboundTag": "block" }
     ]
   },
   "api": {
@@ -271,6 +278,7 @@ cat > "$XRAY_CONFIG_DIR/config.json" <<EOF
   }
 }
 EOF
+chmod 600 "$XRAY_CONFIG_DIR/config.json"   # holds the REALITY private key
 mkdir -p /var/log/xray
 success "Xray config written to $XRAY_CONFIG_DIR/config.json"
 

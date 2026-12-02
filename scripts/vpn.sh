@@ -1,15 +1,30 @@
 #!/usr/bin/env bash
-# vpn.sh — Connect to the Oracle VPN server (Linux & macOS).
+# vpn.sh — Connect to the Ghost Node VPN servers (Linux & macOS).
 #
-# Pulls credentials from the server, generates a VLESS+REALITY client config,
-# runs the Xray client in Docker, and configures the system proxy.
+# Pulls credentials from every node, generates one VLESS+REALITY client config
+# that load-balances across them, runs the Xray client, and configures the
+# system proxy.
 #
 # Usage:
 #   bash scripts/vpn.sh [start|stop|status]
+#
+# Nodes (SSH aliases from ~/.ssh/config):
+#   VPN_SSH_HOSTS="ghost-node-jp1 ghost-node-jp2"   # default: balance across both
+#   VPN_SSH_HOST=ghost-node-jp1                     # pin to a single node
+#
+# Load balancing: each new connection goes to one of the healthy nodes, so a
+# browser's many parallel connections spread across them. Every Oracle Always
+# Free node is capped at ~50 Mbit/s, so two nodes roughly double the total.
+# One single download still rides one node. Xray probes each node every 30s
+# and stops sending connections to one that fails — that is the failover.
 
 set -euo pipefail
 
-SSH_HOST="${VPN_SSH_HOST:-ghost-node-jp1}"
+if [[ -n "${VPN_SSH_HOST:-}" ]]; then
+  SSH_HOSTS=("$VPN_SSH_HOST")
+else
+  read -r -a SSH_HOSTS <<< "${VPN_SSH_HOSTS:-ghost-node-jp1 ghost-node-jp2}"
+fi
 SOCKS_PORT="10808"
 HTTP_PORT="10809"
 CONFIG_FILE="$HOME/.vpn/xray-client.json"
@@ -59,11 +74,21 @@ clear_proxy() {
   fi
 }
 
+# Distinct exit IPs over a few fresh connections — with load balancing on,
+# more than one means traffic is spreading across nodes.
+exit_ips() {
+  local i
+  for i in 1 2 3 4 5 6; do
+    curl -s --max-time 10 --proxy socks5h://127.0.0.1:$SOCKS_PORT https://ifconfig.me 2>/dev/null
+    echo
+  done | grep -E '^[0-9a-f.:]+$' | sort -u | tr '\n' ' ' | sed 's/ $//'
+}
+
 # ── Start ─────────────────────────────────────────────────────────────────────
 cmd_start() {
   echo ""
   echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
-  echo -e "${BOLD}   Mac VPN — Connecting to Oracle server${NC}"
+  echo -e "${BOLD}   Ghost Node VPN — Connecting${NC}"
   echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
   echo ""
 
@@ -85,79 +110,127 @@ cmd_start() {
     fi
   done
 
-  # Fetch credentials from server
-  info "Fetching credentials from $SSH_HOST..."
-  CREDS=$(ssh "$SSH_HOST" "sudo cat /root/vpn-server-credentials.env" 2>/dev/null) \
-    || die "Cannot reach $SSH_HOST — is your SSH config set up? (see ~/.ssh/config)"
+  # Fetch credentials from every node; an unreachable node is skipped, not fatal
+  OUTBOUNDS=""
+  NODE_IPS=()
+  BIN_HOST=""
+  for host in "${SSH_HOSTS[@]}"; do
+    info "Fetching credentials from $host..."
+    if ! CREDS=$(ssh -o ConnectTimeout=10 "$host" "sudo cat /root/vpn-server-credentials.env" 2>/dev/null); then
+      warn "Cannot reach $host — skipping it (check ~/.ssh/config)"
+      continue
+    fi
 
-  SERVER_IP=$(echo     "$CREDS" | grep SERVER_IP            | cut -d= -f2 | tr -d '"')
-  VLESS_PORT=$(echo    "$CREDS" | grep VLESS_PORT           | cut -d= -f2 | tr -d '"')
-  VLESS_UUID=$(echo    "$CREDS" | grep VLESS_UUID           | cut -d= -f2 | tr -d '"')
-  PUBLIC_KEY=$(echo    "$CREDS" | grep REALITY_PUBLIC_KEY   | cut -d= -f2 | tr -d '"')
-  SHORT_ID=$(echo      "$CREDS" | grep REALITY_SHORT_ID     | cut -d= -f2 | tr -d '"')
-  CAMOUFLAGE=$(echo    "$CREDS" | grep CAMOUFLAGE_DOMAIN    | cut -d= -f2 | tr -d '"')
-  CAMOUFLAGE="${CAMOUFLAGE:-www.microsoft.com}"
-  VLESS_PORT="${VLESS_PORT:-443}"
+    cred() { echo "$CREDS" | grep "^$1=" | cut -d= -f2 | tr -d '"'; }
+    SERVER_IP=$(cred SERVER_IP)
+    VLESS_PORT=$(cred VLESS_PORT);  VLESS_PORT="${VLESS_PORT:-443}"
+    VLESS_UUID=$(cred VLESS_UUID)
+    PUBLIC_KEY=$(cred REALITY_PUBLIC_KEY)
+    SHORT_ID=$(cred REALITY_SHORT_ID)
+    CAMOUFLAGE=$(cred CAMOUFLAGE_DOMAIN); CAMOUFLAGE="${CAMOUFLAGE:-www.apple.com}"
 
-  [[ -z "$SERVER_IP"   ]] && die "Could not read SERVER_IP from credentials"
-  [[ -z "$VLESS_UUID"  ]] && die "Could not read VLESS_UUID from credentials"
-  [[ -z "$PUBLIC_KEY"  ]] && die "Could not read REALITY_PUBLIC_KEY from credentials"
-  [[ -z "$SHORT_ID"    ]] && die "Could not read REALITY_SHORT_ID from credentials"
+    if [[ -z "$SERVER_IP" || -z "$VLESS_UUID" || -z "$PUBLIC_KEY" || -z "$SHORT_ID" ]]; then
+      warn "Incomplete credentials on $host — skipping it"
+      continue
+    fi
 
-  success "Credentials loaded (server: $SERVER_IP)"
+    OUTBOUNDS+="
+    {
+      \"tag\": \"node-$host\",
+      \"protocol\": \"vless\",
+      \"settings\": {
+        \"vnext\": [
+          {
+            \"address\": \"$SERVER_IP\",
+            \"port\": $VLESS_PORT,
+            \"users\": [
+              { \"id\": \"$VLESS_UUID\", \"encryption\": \"none\", \"flow\": \"xtls-rprx-vision\" }
+            ]
+          }
+        ]
+      },
+      \"streamSettings\": {
+        \"network\": \"tcp\",
+        \"security\": \"reality\",
+        \"realitySettings\": {
+          \"serverName\": \"$CAMOUFLAGE\",
+          \"fingerprint\": \"chrome\",
+          \"publicKey\": \"$PUBLIC_KEY\",
+          \"shortId\": \"$SHORT_ID\"
+        }
+      }
+    },"
+    NODE_IPS+=("$host=$SERVER_IP")
+    BIN_HOST="${BIN_HOST:-$host}"
+    success "Credentials loaded ($host: $SERVER_IP)"
+  done
 
-  # Write client config
+  [[ ${#NODE_IPS[@]} -gt 0 ]] || die "No node reachable — tried: ${SSH_HOSTS[*]}"
+
+  # Write client config. leastLoad with expected = node count spreads new
+  # connections across every node that passes its health probe; roundRobin
+  # would keep sending to a dead node, so it is deliberately not used.
+  # Chinese sites and the LAN go direct: the nodes refuse to relay traffic back
+  # into China (see setup-server.sh). Foreign names resolve over DoH through
+  # the tunnel, so the local ISP's resolver never sees them.
+  # Listen on 127.0.0.1 only — 0.0.0.0 would be an open proxy to the LAN.
   mkdir -p "$HOME/.vpn"
+  : > "$CONFIG_FILE"; chmod 600 "$CONFIG_FILE"   # holds node keys: owner-only
   cat > "$CONFIG_FILE" <<JSON
 {
   "log": { "loglevel": "warning" },
   "inbounds": [
     {
       "tag": "socks5-in",
-      "listen": "0.0.0.0",
+      "listen": "127.0.0.1",
       "port": $SOCKS_PORT,
       "protocol": "socks",
       "settings": { "auth": "noauth", "udp": true }
     },
     {
       "tag": "http-in",
-      "listen": "0.0.0.0",
+      "listen": "127.0.0.1",
       "port": $HTTP_PORT,
       "protocol": "http"
     }
   ],
-  "outbounds": [
-    {
-      "tag": "vless-reality",
-      "protocol": "vless",
-      "settings": {
-        "vnext": [
-          {
-            "address": "$SERVER_IP",
-            "port": $VLESS_PORT,
-            "users": [
-              {
-                "id": "$VLESS_UUID",
-                "encryption": "none",
-                "flow": "xtls-rprx-vision"
-              }
-            ]
-          }
-        ]
-      },
-      "streamSettings": {
-        "network": "tcp",
-        "security": "reality",
-        "realitySettings": {
-          "serverName": "$CAMOUFLAGE",
-          "fingerprint": "chrome",
-          "publicKey": "$PUBLIC_KEY",
-          "shortId": "$SHORT_ID"
-        }
-      }
-    },
+  "dns": {
+    "servers": [
+      { "address": "223.5.5.5", "domains": ["geosite:cn"], "expectIPs": ["geoip:cn"] },
+      "https://1.1.1.1/dns-query",
+      "https://8.8.8.8/dns-query"
+    ],
+    "queryStrategy": "UseIPv4"
+  },
+  "outbounds": [$OUTBOUNDS
     { "tag": "direct", "protocol": "freedom" }
-  ]
+  ],
+  "burstObservatory": {
+    "subjectSelector": ["node-"],
+    "pingConfig": {
+      "destination": "https://www.google.com/generate_204",
+      "interval": "30s",
+      "timeout": "10s",
+      "sampling": 3
+    }
+  },
+  "routing": {
+    "domainStrategy": "IPIfNonMatch",
+    "balancers": [
+      {
+        "tag": "nodes",
+        "selector": ["node-"],
+        "strategy": { "type": "leastLoad", "settings": { "expected": ${#NODE_IPS[@]} } }
+      }
+    ],
+    "rules": [
+      { "type": "field", "ip": ["223.5.5.5"], "outboundTag": "direct" },
+      { "type": "field", "ip": ["1.1.1.1", "8.8.8.8"], "balancerTag": "nodes" },
+      { "type": "field", "domain": ["geosite:private", "geosite:cn"], "outboundTag": "direct" },
+      { "type": "field", "ip": ["geoip:private", "geoip:cn"], "outboundTag": "direct" },
+      { "type": "field", "inboundTag": ["socks5-in", "http-in"], "balancerTag": "nodes" }
+    ]
+  }
 }
 JSON
 
@@ -165,6 +238,7 @@ JSON
 
   # Download xray binary from server; re-download if version differs from server
   mkdir -p "$HOME/.vpn"
+  SSH_HOST="$BIN_HOST"
   SERVER_VER=$(ssh "$SSH_HOST" "/usr/local/xray/xray version 2>/dev/null | head -1 | awk '{print \$2}'" 2>/dev/null || echo "")
   CLIENT_VER=$("$XRAY_BIN" version 2>/dev/null | head -1 | awk '{print $2}' 2>/dev/null || echo "")
   if [[ ! -x "$XRAY_BIN" ]] || [[ -n "$SERVER_VER" && "$SERVER_VER" != "$CLIENT_VER" ]]; then
@@ -172,8 +246,17 @@ JSON
     scp "$SSH_HOST:/usr/local/xray/xray" "$XRAY_BIN" \
       || die "Could not copy xray from server — check SSH access to $SSH_HOST"
     chmod +x "$XRAY_BIN"
+    rm -f "$HOME/.vpn/geoip.dat" "$HOME/.vpn/geosite.dat"   # refresh alongside the binary
     success "xray binary ready at $XRAY_BIN (v${SERVER_VER})"
   fi
+  # geoip.dat / geosite.dat drive the China-direct routing; Xray looks for them
+  # next to its binary.
+  for dat in geoip.dat geosite.dat; do
+    if [[ ! -f "$HOME/.vpn/$dat" ]]; then
+      scp -q "$SSH_HOST:/usr/local/xray/$dat" "$HOME/.vpn/$dat" \
+        || die "Could not copy $dat from $SSH_HOST"
+    fi
+  done
 
   # Start xray client in background
   info "Starting xray client..."
@@ -183,9 +266,9 @@ JSON
 
   # Test the tunnel
   info "Testing tunnel..."
-  TUNNEL_IP=$(curl -s --max-time 10 --proxy socks5h://127.0.0.1:$SOCKS_PORT https://ifconfig.me 2>/dev/null || echo "")
+  TUNNEL_IP=$(exit_ips)
   if [[ -n "$TUNNEL_IP" ]]; then
-    success "Tunnel working — exit IP: $TUNNEL_IP"
+    success "Tunnel working — exit IPs: $TUNNEL_IP"
   else
     warn "Tunnel test failed — check logs: $HOME/.vpn/xray-client.log"
   fi
@@ -199,7 +282,8 @@ JSON
   echo -e "${GREEN}${BOLD}  VPN connected!${NC}"
   echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
   echo ""
-  echo -e "  ${BOLD}Exit IP:${NC}       $TUNNEL_IP"
+  echo -e "  ${BOLD}Nodes:${NC}         ${NODE_IPS[*]}"
+  echo -e "  ${BOLD}Exit IPs seen:${NC} $TUNNEL_IP"
   echo -e "  ${BOLD}SOCKS5:${NC}        127.0.0.1:$SOCKS_PORT"
   echo -e "  ${BOLD}HTTP proxy:${NC}    127.0.0.1:$HTTP_PORT"
   echo ""
@@ -229,15 +313,15 @@ cmd_status() {
   echo ""
   if [[ -f "$XRAY_PID_FILE" ]] && kill -0 "$(cat "$XRAY_PID_FILE")" 2>/dev/null; then
     success "VPN client is running (PID $(cat "$XRAY_PID_FILE"))"
-    TUNNEL_IP=$(curl -s --max-time 8 --proxy socks5h://127.0.0.1:$SOCKS_PORT https://ifconfig.me 2>/dev/null || echo "unreachable")
-    echo -e "  Exit IP: ${CYAN}$TUNNEL_IP${NC}"
+    TUNNEL_IP=$(exit_ips)
+    echo -e "  Exit IPs: ${CYAN}${TUNNEL_IP:-unreachable}${NC}"
     echo -e "  SOCKS5:  127.0.0.1:$SOCKS_PORT"
   else
     warn "VPN client is NOT running"
     echo -e "  Start:  ${CYAN}bash scripts/vpn.sh start${NC}"
   fi
 
-  echo -e "  Verify in browser: ${CYAN}https://ip.sb${NC} should show the exit IP above"
+  echo -e "  Verify in browser: ${CYAN}https://ip.sb${NC} should show one of the exit IPs above"
   echo ""
 }
 
@@ -247,7 +331,6 @@ case "$CMD" in
   stop)   cmd_stop   ;;
   status) cmd_status ;;
   *)
-    echo "Usage: bash scripts/vpn.sh [start|stop|status]"
     echo "Usage: bash scripts/vpn.sh [start|stop|status]"
     exit 1
     ;;
