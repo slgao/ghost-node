@@ -151,6 +151,17 @@ tunnel, so the local ISP's resolver never sees or poisons them. The proxy
 listens on `127.0.0.1` only. The geo data files come from the node alongside
 the Xray binary.
 
+**Xray binary.** On Linux x86_64 it is copied from the node. On macOS (Intel
+or Apple Silicon) and ARM Linux, the node's binary cannot run, so the official
+release for the node's Xray version is downloaded from GitHub and its SHA-256
+checked against the release digest.
+
+**Using it in China.** Run `vpn.sh start` once *before* travelling, since
+GitHub is often unreachable from China. That installs Xray and saves a config
+holding every node's credentials. In China, if SSH to the nodes fails, `start`
+reuses the saved config and needs no SSH or GitHub at all. Re-run it outside
+China, or anywhere SSH works, after an IP rotation.
+
 Verify it's working: open `https://ip.sb` in your browser — it should show one of your nodes' IPs.
 
 > **Note:** On Linux, Firefox is automatically routed through the VPN when connected (uses system proxy). On macOS, all system traffic routes through the tunnel.

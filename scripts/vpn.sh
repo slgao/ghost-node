@@ -84,6 +84,63 @@ exit_ips() {
   done | grep -E '^[0-9a-f.:]+$' | sort -u | tr '\n' ' ' | sed 's/ $//'
 }
 
+# Make sure ~/.vpn holds an Xray that runs on THIS machine, at the nodes'
+# version, plus geoip.dat/geosite.dat for the China-direct routing.
+#   Linux x86_64 — copied from the node over SSH (same binary, no GitHub).
+#   macOS / ARM  — the node's Linux binary cannot run here, so the official
+#                  release for the node's version is downloaded from GitHub and
+#                  its SHA-256 checked. Run once BEFORE travelling: GitHub is
+#                  often unreachable from China. Later starts reuse it offline.
+install_xray() {
+  local host="$1" want="" have="" asset="" tmp
+  [[ -n "$host" ]] && want=$(ssh -o ConnectTimeout=10 "$host" \
+    "/usr/local/xray/xray version 2>/dev/null | head -1 | awk '{print \$2}'" 2>/dev/null || true)
+  have=$("$XRAY_BIN" version 2>/dev/null | head -1 | awk '{print $2}' || true)
+
+  if [[ -n "$have" && ( -z "$want" || "$want" == "$have" ) ]] \
+     && [[ -f "$HOME/.vpn/geoip.dat" && -f "$HOME/.vpn/geosite.dat" ]]; then
+    return 0
+  fi
+  [[ -n "$want" ]] || die "No working xray in $HOME/.vpn and no node reachable to learn its version"
+
+  case "$(uname -s)-$(uname -m)" in
+    Linux-x86_64)
+      info "Copying xray $want from $host (local: ${have:-none})..."
+      scp -q "$host:/usr/local/xray/xray" "$XRAY_BIN" || die "Could not copy xray from $host"
+      chmod +x "$XRAY_BIN"
+      local dat
+      for dat in geoip.dat geosite.dat; do
+        scp -q "$host:/usr/local/xray/$dat" "$HOME/.vpn/$dat" || die "Could not copy $dat from $host"
+      done
+      success "xray $want ready at $XRAY_BIN"
+      return 0 ;;
+    Darwin-arm64)               asset="macos-arm64-v8a" ;;
+    Darwin-x86_64)              asset="macos-64" ;;
+    Linux-aarch64|Linux-arm64)  asset="linux-arm64-v8a" ;;
+    *) die "No Xray build mapped for $(uname -s) $(uname -m)" ;;
+  esac
+
+  local url="https://github.com/XTLS/Xray-core/releases/download/v$want/Xray-$asset.zip"
+  info "Downloading xray $want for $(uname -s) $(uname -m) (local: ${have:-none})..."
+  tmp=$(mktemp -d)
+  curl -fsSL --max-time 180 -o "$tmp/xray.zip" "$url" \
+    && curl -fsSL --max-time 30 -o "$tmp/xray.zip.dgst" "$url.dgst" \
+    || { rm -rf "$tmp"; die "Download failed: $url (GitHub is often blocked in China — run this before travelling)"; }
+
+  local expect got
+  expect=$(grep '^SHA2-256=' "$tmp/xray.zip.dgst" | awk '{print $2}')
+  if command -v sha256sum &>/dev/null; then got=$(sha256sum "$tmp/xray.zip" | awk '{print $1}')
+  else got=$(shasum -a 256 "$tmp/xray.zip" | awk '{print $1}'); fi
+  [[ -n "$expect" && "$expect" == "$got" ]] \
+    || { rm -rf "$tmp"; die "Checksum mismatch for $url — refusing to install"; }
+
+  unzip -oq "$tmp/xray.zip" xray geoip.dat geosite.dat -d "$HOME/.vpn" \
+    || { rm -rf "$tmp"; die "Could not unpack $url"; }
+  rm -rf "$tmp"
+  chmod +x "$XRAY_BIN"
+  success "xray $want ready at $XRAY_BIN (checksum verified)"
+}
+
 # ── Start ─────────────────────────────────────────────────────────────────────
 cmd_start() {
   echo ""
@@ -165,8 +222,14 @@ cmd_start() {
     success "Credentials loaded ($host: $SERVER_IP)"
   done
 
-  [[ ${#NODE_IPS[@]} -gt 0 ]] || die "No node reachable — tried: ${SSH_HOSTS[*]}"
-
+  if [[ ${#NODE_IPS[@]} -eq 0 ]]; then
+    # From inside China SSH to the nodes may fail (and is best avoided). The
+    # saved config already holds every node's credentials, so reuse it.
+    [[ -s "$CONFIG_FILE" ]] && grep -q '"node-' "$CONFIG_FILE" \
+      || die "No node reachable over SSH and no saved config — tried: ${SSH_HOSTS[*]}"
+    warn "No node reachable over SSH — reusing saved config $CONFIG_FILE"
+    NODE_IPS=($(grep -oE '"address": "[^"]+",$' "$CONFIG_FILE" | cut -d'"' -f4))
+  else
   # Write client config. leastLoad with expected = node count spreads new
   # connections across every node that passes its health probe; roundRobin
   # would keep sending to a dead node, so it is deliberately not used.
@@ -235,28 +298,9 @@ cmd_start() {
 JSON
 
   success "Client config written to $CONFIG_FILE"
-
-  # Download xray binary from server; re-download if version differs from server
-  mkdir -p "$HOME/.vpn"
-  SSH_HOST="$BIN_HOST"
-  SERVER_VER=$(ssh "$SSH_HOST" "/usr/local/xray/xray version 2>/dev/null | head -1 | awk '{print \$2}'" 2>/dev/null || echo "")
-  CLIENT_VER=$("$XRAY_BIN" version 2>/dev/null | head -1 | awk '{print $2}' 2>/dev/null || echo "")
-  if [[ ! -x "$XRAY_BIN" ]] || [[ -n "$SERVER_VER" && "$SERVER_VER" != "$CLIENT_VER" ]]; then
-    info "Downloading xray binary from $SSH_HOST (server: $SERVER_VER, local: ${CLIENT_VER:-none})..."
-    scp "$SSH_HOST:/usr/local/xray/xray" "$XRAY_BIN" \
-      || die "Could not copy xray from server — check SSH access to $SSH_HOST"
-    chmod +x "$XRAY_BIN"
-    rm -f "$HOME/.vpn/geoip.dat" "$HOME/.vpn/geosite.dat"   # refresh alongside the binary
-    success "xray binary ready at $XRAY_BIN (v${SERVER_VER})"
   fi
-  # geoip.dat / geosite.dat drive the China-direct routing; Xray looks for them
-  # next to its binary.
-  for dat in geoip.dat geosite.dat; do
-    if [[ ! -f "$HOME/.vpn/$dat" ]]; then
-      scp -q "$SSH_HOST:/usr/local/xray/$dat" "$HOME/.vpn/$dat" \
-        || die "Could not copy $dat from $SSH_HOST"
-    fi
-  done
+
+  install_xray "$BIN_HOST"
 
   # Start xray client in background
   info "Starting xray client..."
