@@ -157,10 +157,13 @@ release for the node's Xray version is downloaded from GitHub and its SHA-256
 checked against the release digest.
 
 **Using it in China.** Run `vpn.sh start` once *before* travelling, since
-GitHub is often unreachable from China. That installs Xray and saves a config
-holding every node's credentials. In China, if SSH to the nodes fails, `start`
-reuses the saved config and needs no SSH or GitHub at all. Re-run it outside
-China, or anywhere SSH works, after an IP rotation.
+GitHub is often unreachable from China. That installs Xray, and every
+successful SSH fetch saves that node's client credentials to `~/.vpn/nodes/`
+(mode 600). The REALITY private key is never copied off the node. In China, a
+node that can't be reached over SSH falls back to its saved credentials. That
+needs no SSH or GitHub, and switching between balanced and single-node mode
+(`VPN_SSH_HOST=...`) still works. Run it again anywhere SSH works after an IP
+rotation, to refresh the saved credentials.
 
 Verify it's working: open `https://ip.sb` in your browser — it should show one of your nodes' IPs.
 

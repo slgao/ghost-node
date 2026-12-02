@@ -17,6 +17,11 @@
 # Free node is capped at ~50 Mbit/s, so two nodes roughly double the total.
 # One single download still rides one node. Xray probes each node every 30s
 # and stops sending connections to one that fails — that is the failover.
+#
+# Offline (e.g. inside China, where SSH to the nodes may fail): every
+# successful fetch saves that node's client credentials to ~/.vpn/nodes/.
+# When a node is unreachable over SSH its saved credentials are used instead,
+# so both balanced and single-node mode work with no SSH at all.
 
 set -euo pipefail
 
@@ -30,6 +35,7 @@ HTTP_PORT="10809"
 CONFIG_FILE="$HOME/.vpn/xray-client.json"
 XRAY_BIN="$HOME/.vpn/xray"
 XRAY_PID_FILE="$HOME/.vpn/xray.pid"
+NODE_CACHE="$HOME/.vpn/nodes"   # per-node client credentials, for offline starts
 
 GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; RED='\033[0;31m'; NC='\033[0m'; BOLD='\033[1m'
 info()    { echo -e "${CYAN}[INFO]${NC}  $*"; }
@@ -167,14 +173,27 @@ cmd_start() {
     fi
   done
 
-  # Fetch credentials from every node; an unreachable node is skipped, not fatal
+  # Fetch credentials from every node over SSH. Each fetch is saved (client
+  # fields only — the node's file also holds its REALITY *private* key, which
+  # never leaves the node). An unreachable node falls back to its saved copy;
+  # with no saved copy it is skipped, not fatal.
   OUTBOUNDS=""
   NODE_IPS=()
   BIN_HOST=""
+  mkdir -p "$NODE_CACHE"; chmod 700 "$NODE_CACHE"
   for host in "${SSH_HOSTS[@]}"; do
     info "Fetching credentials from $host..."
-    if ! CREDS=$(ssh -o ConnectTimeout=10 "$host" "sudo cat /root/vpn-server-credentials.env" 2>/dev/null); then
-      warn "Cannot reach $host — skipping it (check ~/.ssh/config)"
+    cache="$NODE_CACHE/$host.env"
+    if CREDS=$(ssh -o ConnectTimeout=10 "$host" "sudo cat /root/vpn-server-credentials.env" 2>/dev/null); then
+      CREDS=$(echo "$CREDS" | grep -E '^(SERVER_IP|VLESS_PORT|VLESS_UUID|REALITY_PUBLIC_KEY|REALITY_SHORT_ID|CAMOUFLAGE_DOMAIN)=' || true)
+      : > "$cache"; chmod 600 "$cache"
+      echo "$CREDS" > "$cache"
+      BIN_HOST="${BIN_HOST:-$host}"
+    elif [[ -s "$cache" ]]; then
+      CREDS=$(cat "$cache")
+      warn "Cannot reach $host over SSH — using its saved credentials"
+    else
+      warn "Cannot reach $host and nothing saved for it — skipping it (check ~/.ssh/config)"
       continue
     fi
 
@@ -218,18 +237,12 @@ cmd_start() {
       }
     },"
     NODE_IPS+=("$host=$SERVER_IP")
-    BIN_HOST="${BIN_HOST:-$host}"
     success "Credentials loaded ($host: $SERVER_IP)"
   done
 
-  if [[ ${#NODE_IPS[@]} -eq 0 ]]; then
-    # From inside China SSH to the nodes may fail (and is best avoided). The
-    # saved config already holds every node's credentials, so reuse it.
-    [[ -s "$CONFIG_FILE" ]] && grep -q '"node-' "$CONFIG_FILE" \
-      || die "No node reachable over SSH and no saved config — tried: ${SSH_HOSTS[*]}"
-    warn "No node reachable over SSH — reusing saved config $CONFIG_FILE"
-    NODE_IPS=($(grep -oE '"address": "[^"]+",$' "$CONFIG_FILE" | cut -d'"' -f4))
-  else
+  [[ ${#NODE_IPS[@]} -gt 0 ]] \
+    || die "No node usable — none reachable over SSH and none saved in $NODE_CACHE (tried: ${SSH_HOSTS[*]}). Run start once where SSH works."
+
   # Write client config. leastLoad with expected = node count spreads new
   # connections across every node that passes its health probe; roundRobin
   # would keep sending to a dead node, so it is deliberately not used.
@@ -298,7 +311,6 @@ cmd_start() {
 JSON
 
   success "Client config written to $CONFIG_FILE"
-  fi
 
   install_xray "$BIN_HOST"
 
