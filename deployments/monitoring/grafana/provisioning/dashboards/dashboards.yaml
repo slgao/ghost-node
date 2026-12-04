@@ -1,9 +1,9 @@
 apiVersion: 1
 
 providers:
-  - name: VPN Platform
+  - name: Ghost Node
     orgId: 1
-    folder: VPN Platform
+    folder: Ghost Node
     type: file
     disableDeletion: false
     updateIntervalSeconds: 30

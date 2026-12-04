@@ -1,6 +1,6 @@
 .PHONY: dev build ghostctl proto lint test clean docker-up docker-down help
 
-MODULE := github.com/vpnplatform/core
+MODULE := github.com/slgao/ghost-node
 CONTROL_PLANE_BIN := bin/control-plane
 NODE_AGENT_BIN    := bin/node-agent
 GHOSTCTL_BIN      := bin/ghostctl

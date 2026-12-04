@@ -8,7 +8,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"github.com/vpnplatform/core/internal/models"
+	"github.com/slgao/ghost-node/internal/models"
 )
 
 type DeviceRepository interface {

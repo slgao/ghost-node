@@ -11,15 +11,15 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/vpnplatform/core/internal/auth"
-	"github.com/vpnplatform/core/internal/database"
-	grpcserver "github.com/vpnplatform/core/internal/grpc"
-	"github.com/vpnplatform/core/internal/handler"
-	"github.com/vpnplatform/core/internal/metrics"
-	"github.com/vpnplatform/core/internal/repository"
-	"github.com/vpnplatform/core/internal/service"
-	"github.com/vpnplatform/core/pkg/config"
-	"github.com/vpnplatform/core/pkg/logger"
+	"github.com/slgao/ghost-node/internal/auth"
+	"github.com/slgao/ghost-node/internal/database"
+	grpcserver "github.com/slgao/ghost-node/internal/grpc"
+	"github.com/slgao/ghost-node/internal/handler"
+	"github.com/slgao/ghost-node/internal/metrics"
+	"github.com/slgao/ghost-node/internal/repository"
+	"github.com/slgao/ghost-node/internal/service"
+	"github.com/slgao/ghost-node/pkg/config"
+	"github.com/slgao/ghost-node/pkg/logger"
 )
 
 func main() {

@@ -72,7 +72,7 @@ export default function Login() {
             <ShieldCheck size={20} color="var(--green)" strokeWidth={2} />
           </div>
           <h1 style={{ fontSize: 20, fontWeight: 600, color: "var(--text-1)", letterSpacing: "-0.02em" }}>
-            VPN Platform
+            Ghost Node
           </h1>
           <p style={{ color: "var(--text-3)", fontSize: 13, marginTop: 4 }}>
             {mode === "login" ? "Sign in to your account" : "Create a new account"}

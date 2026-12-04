@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# verify.sh — End-to-end smoke test for the VPN Platform control plane.
+# verify.sh — End-to-end smoke test for the Ghost Node control plane.
 # Usage: ./scripts/verify.sh [BASE_URL]
 # Default BASE_URL: http://localhost:8080
 
@@ -63,7 +63,7 @@ ACCESS_TOKEN=""
 
 echo ""
 echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
-echo -e "${BOLD}   VPN Platform — End-to-End Verification${NC}"
+echo -e "${BOLD}   Ghost Node — End-to-End Verification${NC}"
 echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
 echo -e "   Target: ${CYAN}$BASE${NC}"
 echo ""

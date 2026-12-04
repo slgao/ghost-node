@@ -8,8 +8,8 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 
-	"github.com/vpnplatform/core/internal/models"
-	"github.com/vpnplatform/core/pkg/config"
+	"github.com/slgao/ghost-node/internal/models"
+	"github.com/slgao/ghost-node/pkg/config"
 )
 
 type Claims struct {

@@ -33,7 +33,7 @@ die()     { echo -e "${RED}[FAIL]${NC}  $*" >&2; exit 1; }
 
 echo ""
 echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
-echo -e "${BOLD}   VPN Platform — Control Plane Deployment${NC}"
+echo -e "${BOLD}   Ghost Node — Control Plane Deployment${NC}"
 echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
 echo ""
 info "Domain:     $DOMAIN"

@@ -11,9 +11,9 @@ import (
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
 
-	"github.com/vpnplatform/core/internal/models"
-	"github.com/vpnplatform/core/pkg/config"
-	"github.com/vpnplatform/core/pkg/logger"
+	"github.com/slgao/ghost-node/internal/models"
+	"github.com/slgao/ghost-node/pkg/config"
+	"github.com/slgao/ghost-node/pkg/logger"
 )
 
 // NewPostgres opens and configures a GORM PostgreSQL connection.

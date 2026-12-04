@@ -9,9 +9,9 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"github.com/vpnplatform/core/internal/metrics"
-	"github.com/vpnplatform/core/internal/models"
-	"github.com/vpnplatform/core/internal/repository"
+	"github.com/slgao/ghost-node/internal/metrics"
+	"github.com/slgao/ghost-node/internal/models"
+	"github.com/slgao/ghost-node/internal/repository"
 )
 
 type TrafficService struct {

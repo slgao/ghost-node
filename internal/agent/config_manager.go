@@ -8,8 +8,8 @@ import (
 
 	"go.uber.org/zap"
 
-	pb "github.com/vpnplatform/core/internal/grpc/proto"
-	"github.com/vpnplatform/core/pkg/logger"
+	pb "github.com/slgao/ghost-node/internal/grpc/proto"
+	"github.com/slgao/ghost-node/pkg/logger"
 )
 
 const (

@@ -34,7 +34,7 @@ die()     { echo -e "${RED}[FAIL]${NC}  $*" >&2; exit 1; }
 
 echo ""
 echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
-echo -e "${BOLD}   VPN Platform — Server Setup${NC}"
+echo -e "${BOLD}   Ghost Node — Server Setup${NC}"
 echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
 echo ""
 

@@ -8,9 +8,9 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/redis/go-redis/v9"
 
-	"github.com/vpnplatform/core/internal/auth"
-	"github.com/vpnplatform/core/internal/metrics"
-	"github.com/vpnplatform/core/internal/service"
+	"github.com/slgao/ghost-node/internal/auth"
+	"github.com/slgao/ghost-node/internal/metrics"
+	"github.com/slgao/ghost-node/internal/service"
 )
 
 type Router struct {

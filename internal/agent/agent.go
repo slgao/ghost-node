@@ -9,9 +9,9 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
-	"github.com/vpnplatform/core/pkg/config"
-	"github.com/vpnplatform/core/pkg/logger"
-	pb "github.com/vpnplatform/core/internal/grpc/proto"
+	"github.com/slgao/ghost-node/pkg/config"
+	"github.com/slgao/ghost-node/pkg/logger"
+	pb "github.com/slgao/ghost-node/internal/grpc/proto"
 )
 
 // Agent is the main node-agent orchestrator.

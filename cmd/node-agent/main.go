@@ -9,9 +9,9 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/vpnplatform/core/internal/agent"
-	"github.com/vpnplatform/core/pkg/config"
-	"github.com/vpnplatform/core/pkg/logger"
+	"github.com/slgao/ghost-node/internal/agent"
+	"github.com/slgao/ghost-node/pkg/config"
+	"github.com/slgao/ghost-node/pkg/logger"
 )
 
 func main() {

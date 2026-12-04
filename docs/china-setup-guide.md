@@ -191,7 +191,7 @@ Cloudflare-compatible ports: `80, 443, 2052, 2053, 2082, 2083, 2086, 2087, 2095,
 
 ## Automatic Failover
 
-The VPN platform's transport manager automatically fails over to the next healthy provider when latency exceeds thresholds or health checks fail. You don't need to manually switch — just ensure multiple transport profiles are registered for your node via the admin API:
+Ghost Node's transport manager automatically fails over to the next healthy provider when latency exceeds thresholds or health checks fail. You don't need to manually switch — just ensure multiple transport profiles are registered for your node via the admin API:
 
 ```bash
 # Add a WS+TLS profile as fallback

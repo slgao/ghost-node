@@ -19,7 +19,7 @@ fail_msg() { fail "$1"; echo "       $2"; FAIL=$((FAIL+1)); }
 
 echo ""
 echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
-echo -e "${BOLD}   VPN Platform — Local Tunnel Test${NC}"
+echo -e "${BOLD}   Ghost Node — Local Tunnel Test${NC}"
 echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
 echo ""
 

@@ -7,7 +7,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/vpnplatform/core/pkg/logger"
+	"github.com/slgao/ghost-node/pkg/logger"
 )
 
 // Manager supervises multiple transport providers and handles automatic

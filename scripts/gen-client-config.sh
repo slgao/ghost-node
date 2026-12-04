@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# gen-client-config.sh — Pull a subscription from the VPN platform and generate
+# gen-client-config.sh — Pull a subscription from Ghost Node and generate
 # ready-to-import config files for every major client app.
 #
 # Usage:
@@ -51,7 +51,7 @@ AUTH_HDR="Authorization: Bearer $TOKEN"
 
 echo ""
 echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
-echo -e "${BOLD}   VPN Platform — Client Config Generator${NC}"
+echo -e "${BOLD}   Ghost Node — Client Config Generator${NC}"
 echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
 echo ""
 info "API:     $API"

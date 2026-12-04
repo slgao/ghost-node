@@ -323,7 +323,7 @@
   "time": { "from": "now-30m", "to": "now" },
   "timepicker": {},
   "timezone": "browser",
-  "title": "VPN Platform Overview",
+  "title": "Ghost Node Overview",
   "uid": "vpnplatform-overview",
   "version": 1
 }

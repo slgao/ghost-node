@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package vpnplatform.agent.v1;
 
-option go_package = "github.com/vpnplatform/core/internal/grpc/proto";
+option go_package = "github.com/slgao/ghost-node/internal/grpc/proto";
 
 import "google/protobuf/timestamp.proto";
 

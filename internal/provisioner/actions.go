@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vpnplatform/core/internal/provisioner/dns"
+	"github.com/slgao/ghost-node/internal/provisioner/dns"
 )
 
 // DNSAction repoints a node's hostname at the new address.

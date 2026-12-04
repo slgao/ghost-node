@@ -23,9 +23,9 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/vpnplatform/core/internal/provisioner"
-	"github.com/vpnplatform/core/internal/provisioner/dns"
-	"github.com/vpnplatform/core/internal/provisioner/ociclient"
+	"github.com/slgao/ghost-node/internal/provisioner"
+	"github.com/slgao/ghost-node/internal/provisioner/dns"
+	"github.com/slgao/ghost-node/internal/provisioner/ociclient"
 )
 
 const version = "0.1.0"

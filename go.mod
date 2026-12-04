@@ -1,4 +1,4 @@
-module github.com/vpnplatform/core
+module github.com/slgao/ghost-node
 
 go 1.22.0
 

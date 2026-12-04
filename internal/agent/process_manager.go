@@ -10,7 +10,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/vpnplatform/core/pkg/logger"
+	"github.com/slgao/ghost-node/pkg/logger"
 )
 
 type processEntry struct {

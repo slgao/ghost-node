@@ -6,9 +6,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
-	"github.com/vpnplatform/core/internal/auth"
-	"github.com/vpnplatform/core/internal/models"
-	"github.com/vpnplatform/core/internal/service"
+	"github.com/slgao/ghost-node/internal/auth"
+	"github.com/slgao/ghost-node/internal/models"
+	"github.com/slgao/ghost-node/internal/service"
 )
 
 type UserHandler struct {

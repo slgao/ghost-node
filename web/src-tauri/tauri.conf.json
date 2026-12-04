@@ -7,7 +7,7 @@
     "distDir": "../dist"
   },
   "package": {
-    "productName": "VPN Platform",
+    "productName": "Ghost Node",
     "version": "0.1.0"
   },
   "tauri": {
@@ -26,7 +26,7 @@
       {
         "fullscreen": false,
         "resizable": true,
-        "title": "VPN Platform",
+        "title": "Ghost Node",
         "width": 960,
         "height": 620,
         "minWidth": 800,

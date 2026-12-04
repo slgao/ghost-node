@@ -9,7 +9,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/vpnplatform/core/pkg/logger"
+	"github.com/slgao/ghost-node/pkg/logger"
 )
 
 // Metrics is a snapshot of node resource usage.

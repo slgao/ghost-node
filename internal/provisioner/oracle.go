@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/vpnplatform/core/internal/provisioner/ociclient"
+	"github.com/slgao/ghost-node/internal/provisioner/ociclient"
 )
 
 // Oracle rotates ephemeral public IPs on OCI compute instances.

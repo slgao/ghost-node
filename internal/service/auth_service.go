@@ -11,12 +11,12 @@ import (
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 
-	"github.com/vpnplatform/core/internal/auth"
-	"github.com/vpnplatform/core/internal/metrics"
-	"github.com/vpnplatform/core/internal/models"
-	"github.com/vpnplatform/core/internal/repository"
-	"github.com/vpnplatform/core/pkg/crypto"
-	"github.com/vpnplatform/core/pkg/logger"
+	"github.com/slgao/ghost-node/internal/auth"
+	"github.com/slgao/ghost-node/internal/metrics"
+	"github.com/slgao/ghost-node/internal/models"
+	"github.com/slgao/ghost-node/internal/repository"
+	"github.com/slgao/ghost-node/pkg/crypto"
+	"github.com/slgao/ghost-node/pkg/logger"
 )
 
 type AuthService struct {

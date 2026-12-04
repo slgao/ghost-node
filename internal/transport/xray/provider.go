@@ -13,8 +13,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/vpnplatform/core/internal/transport"
-	"github.com/vpnplatform/core/pkg/logger"
+	"github.com/slgao/ghost-node/internal/transport"
+	"github.com/slgao/ghost-node/pkg/logger"
 )
 
 // Provider manages a single xray-core process.

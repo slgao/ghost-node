@@ -9,8 +9,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/vpnplatform/core/internal/models"
-	"github.com/vpnplatform/core/internal/repository"
+	"github.com/slgao/ghost-node/internal/models"
+	"github.com/slgao/ghost-node/internal/repository"
 )
 
 type NodeService struct {

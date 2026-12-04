@@ -14,12 +14,12 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/google/uuid"
-	"github.com/vpnplatform/core/internal/models"
-	"github.com/vpnplatform/core/internal/repository"
-	"github.com/vpnplatform/core/pkg/config"
-	"github.com/vpnplatform/core/pkg/logger"
+	"github.com/slgao/ghost-node/internal/models"
+	"github.com/slgao/ghost-node/internal/repository"
+	"github.com/slgao/ghost-node/pkg/config"
+	"github.com/slgao/ghost-node/pkg/logger"
 
-	pb "github.com/vpnplatform/core/internal/grpc/proto"
+	pb "github.com/slgao/ghost-node/internal/grpc/proto"
 )
 
 // AgentServer implements pb.NodeAgentServiceServer.
