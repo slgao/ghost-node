@@ -48,36 +48,58 @@ CMD="${1:-start}"
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 set_proxy() {
-  if command -v gsettings &>/dev/null; then
+  # Linux only: Homebrew installs gsettings on macOS too, where it changes nothing.
+  if [[ "$(uname -s)" == Linux ]] && command -v gsettings &>/dev/null; then
     gsettings set org.gnome.system.proxy mode 'manual'
     gsettings set org.gnome.system.proxy.socks host '127.0.0.1'
     gsettings set org.gnome.system.proxy.socks port "$SOCKS_PORT"
     gsettings set org.gnome.system.proxy ignore-hosts "['localhost', '127.0.0.1', '192.168.*', '10.*']"
     success "System proxy set → 127.0.0.1:$SOCKS_PORT (Firefox will update live)"
   elif command -v networksetup &>/dev/null; then
-    local service
-    service=$(networksetup -listallnetworkservices 2>/dev/null | grep -iE "wi-fi|wifi|airport" | head -1)
-    [[ -z "$service" ]] && { warn "No Wi-Fi service found — set proxy manually"; return; }
-    networksetup -setsocksfirewallproxy      "$service" 127.0.0.1 "$SOCKS_PORT"
-    networksetup -setsocksfirewallproxystate "$service" on
-    networksetup -setproxybypassdomains      "$service" "localhost" "127.0.0.1" "192.168.*" "10.*"
-    success "System SOCKS5 proxy set → 127.0.0.1:$SOCKS_PORT (service: $service)"
+    # Every enabled service, not just Wi-Fi: macOS applies the proxy of the
+    # service that carries the traffic, so a Mac on Ethernet or a USB adapter
+    # would otherwise bypass the tunnel without any error.
+    local service done_list=()
+    while IFS= read -r service; do
+      networksetup -setsocksfirewallproxy      "$service" 127.0.0.1 "$SOCKS_PORT" || continue
+      networksetup -setsocksfirewallproxystate "$service" on                      || continue
+      networksetup -setproxybypassdomains      "$service" "localhost" "127.0.0.1" "192.168.*" "10.*" || true
+      done_list+=("$service")
+    done < <(mac_services)
+    [[ ${#done_list[@]} -gt 0 ]] || { warn "Could not set the proxy on any network service — set SOCKS5 127.0.0.1:$SOCKS_PORT manually"; return; }
+    # Check what macOS will actually use, rather than trusting the calls above.
+    if scutil --proxy | grep -q "SOCKSEnable : 1"; then
+      success "System SOCKS5 proxy set → 127.0.0.1:$SOCKS_PORT (services: ${done_list[*]})"
+    else
+      warn "Proxy written to ${done_list[*]}, but macOS does not report it active — check System Settings → Network → Proxies"
+    fi
   else
     warn "No proxy manager found — set SOCKS5 127.0.0.1:$SOCKS_PORT manually"
   fi
 }
 
 clear_proxy() {
-  if command -v gsettings &>/dev/null; then
+  # Linux only: Homebrew installs gsettings on macOS too, where it changes nothing.
+  if [[ "$(uname -s)" == Linux ]] && command -v gsettings &>/dev/null; then
     gsettings set org.gnome.system.proxy mode 'none'
     success "System proxy cleared (Firefox updated live)"
   elif command -v networksetup &>/dev/null; then
+    # Only turn off the proxy this script set (127.0.0.1:$SOCKS_PORT), so a
+    # proxy configured for some other purpose on another service is left alone.
     local service
-    service=$(networksetup -listallnetworkservices 2>/dev/null | grep -iE "wi-fi|wifi|airport" | head -1)
-    [[ -z "$service" ]] && return
-    networksetup -setsocksfirewallproxystate "$service" off
+    while IFS= read -r service; do
+      networksetup -getsocksfirewallproxy "$service" 2>/dev/null \
+        | grep -q "^Server: 127.0.0.1$" || continue
+      networksetup -setsocksfirewallproxystate "$service" off || true
+    done < <(mac_services)
     success "System proxy cleared"
   fi
+}
+
+# Enabled macOS network services (the first line is a header; disabled ones
+# are prefixed with "*").
+mac_services() {
+  networksetup -listallnetworkservices 2>/dev/null | tail -n +2 | grep -v '^\*'
 }
 
 # Distinct exit IPs over a few fresh connections — with load balancing on,
